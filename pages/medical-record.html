@@ -148,7 +148,7 @@
       yrs: "{n} years", months: "{n} months",
       allergyAlert: "Allergies: {a}. Check before prescribing.", noAllergy: "No known allergies.",
       bp: "Blood pressure", hr: "Heart rate", temp: "Temperature", weight: "Weight", height: "Height", bmi: "BMI",
-      vsPrevVisit: "{d} vs previous visit", firstVisit: "First record", bmiCat0: "Underweight", bmiCat1: "Normal", bmiCat2: "Overweight", bmiCat3: "Obesity", high: "High", feverT: "Fever",
+      vsPrevVisit: "{d} vs previous visit", firstVisit: "First record", bmiCat0: "Underweight", bmiCat1: "Normal", bmiCat2: "Overweight", bmiCat3: "Obesity", bmiChild: "Child: use growth chart", high: "High", feverT: "Fever",
       spWeight: "Weight (kg) by visit", spSys: "Systolic pressure (mmHg) by visit",
       problems: "Active problems", activeRx: "Active prescriptions", upcoming: "Upcoming", noProblems: "No chronic conditions recorded.", noActiveRx: "No active prescriptions.", noUpcoming: "No appointment scheduled.",
       hVitals: "Last values recorded in a consultation. The small line compares with the previous visit. BMI = weight (kg) ÷ height (m)².",
@@ -171,7 +171,7 @@
       yrs: "{n} años", months: "{n} meses",
       allergyAlert: "Alergias: {a}. Revise antes de recetar.", noAllergy: "Sin alergias conocidas.",
       bp: "Presión arterial", hr: "Frecuencia cardiaca", temp: "Temperatura", weight: "Peso", height: "Talla", bmi: "IMC",
-      vsPrevVisit: "{d} vs visita anterior", firstVisit: "Primer registro", bmiCat0: "Bajo peso", bmiCat1: "Normal", bmiCat2: "Sobrepeso", bmiCat3: "Obesidad", high: "Alta", feverT: "Fiebre",
+      vsPrevVisit: "{d} vs visita anterior", firstVisit: "Primer registro", bmiCat0: "Bajo peso", bmiCat1: "Normal", bmiCat2: "Sobrepeso", bmiCat3: "Obesidad", bmiChild: "Niño: use curva de crecimiento", high: "Alta", feverT: "Fiebre",
       spWeight: "Peso (kg) por visita", spSys: "Presión sistólica (mmHg) por visita",
       problems: "Problemas activos", activeRx: "Recetas activas", upcoming: "Próximo", noProblems: "Sin enfermedades crónicas registradas.", noActiveRx: "Sin recetas activas.", noUpcoming: "Sin cita programada.",
       hVitals: "Últimos valores registrados en una consulta. La línea pequeña compara con la visita anterior. IMC = peso (kg) ÷ talla (m)².",
@@ -261,9 +261,10 @@
     const r = UI.rng(9100 + p.i * 7);
     const years = (TODAY - p.birth) / DAY / 365.25;
     const child = years < 14;
-    const h = child ? Math.round(52 + years * 6.4) : Math.round((p.sex === "F" ? 158 : 171) + (r() - 0.5) * 14);
-    let w = child ? 3.5 + years * 2.9 : (21 + r() * 10) * Math.pow(h / 100, 2);
-    const baseSys = 108 + r() * 16 + (p.chronic.includes(0) ? 24 : 0);
+    // Children follow typical growth: height and weight by age, and a lower blood pressure (about 90 + 2 × age).
+    const h = child ? Math.round((years < 1 ? 50 + years * 27 : 77 + years * 6) + (r() - 0.5) * 6) : Math.round((p.sex === "F" ? 158 : 171) + (r() - 0.5) * 14);
+    let w = child ? (years < 1 ? 3.5 + years * 6 : years <= 6 ? 8 + years * 2 : 20 + (years - 6) * 3.5) * (0.9 + r() * 0.2) : (21 + r() * 10) * Math.pow(h / 100, 2);
+    const baseSys = child ? 86 + Math.min(years, 13) * 2 + r() * 6 : 108 + r() * 16 + (p.chronic.includes(0) ? 24 : 0);
     const visits = [];
     let d = p.lastVisit.getTime();
     const n = 3 + Math.floor(r() * 8) + (p.chronic.length ? 3 : 0);
@@ -357,6 +358,7 @@
       if (!visits.length) return '<p class="muted">' + t("none") + "</p>";
       const v = visits[0], pv = visits[1];
       const b = bmi(v), cat = bmiCat(b);
+      const isChild = (TODAY - p.birth) / DAY / 365.25 < 14; // adult BMI ranges do not apply to children
       let h = '<div class="mc-panel-title" style="margin-bottom:8px"><h3>' + mi("monitor_heart") + "<span>" + t("secVitals") + " · " + UI.fmtDay(v.date) + "</span></h3>" + UI.helpBtn("hVitals") + "</div>";
       h += '<div class="vitals">' +
         vital("favorite", "var(--chart-7)", t("bp"), v.sys + "/" + v.dia, "mmHg", v.sys >= 140 || v.dia >= 90 ? mi("arrow_upward") + t("high") : diff(v.sys, pv && pv.sys, 0), v.sys >= 140 || v.dia >= 90 ? "bad" : "") +
@@ -364,7 +366,7 @@
         vital("device_thermostat", "var(--chart-4)", t("temp"), v.temp == null ? t("none") : v.temp.toFixed(1), v.temp == null ? "" : "°C", v.temp >= 37.8 ? mi("warning") + t("feverT") : (v.temp == null || !pv || pv.temp == null ? t("firstVisit") : diff(v.temp, pv.temp, 1)), v.temp >= 37.8 ? "bad" : "") +
         vital("monitor_weight", "var(--chart-2)", t("weight"), v.w.toFixed(1), "kg", diff(v.w, pv && pv.w, 1)) +
         vital("height", "var(--chart-5)", t("height"), v.h, "cm", diff(v.h, pv && pv.h, 0)) +
-        vital("speed", "var(--chart-3)", t("bmi"), b.toFixed(1), "", t("bmiCat" + cat), cat >= 2 ? "up" : "") + "</div>";
+        vital("speed", "var(--chart-3)", t("bmi"), b.toFixed(1), "", isChild ? t("bmiChild") : t("bmiCat" + cat), !isChild && cat >= 2 ? "up" : "") + "</div>";
       const chron = visits.slice().reverse().slice(-10);
       h += '<div class="grid-2" style="margin-top:12px">' +
         '<div class="box" style="--ig-color:var(--chart-2)">' + UI.sparkline(chron.map(x => x.w), chron.map(x => UI.fmtDayShort(x.date)), t("spWeight")) + "</div>" +
